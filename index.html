@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Жанна 🌹</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:ui-monospace,Menlo,Consolas,monospace}
+canvas{position:absolute;left:0;top:0;width:100%;height:68%}
+#glow{filter:blur(7px);opacity:.4}
+#win{position:absolute;left:5%;right:5%;bottom:calc(3% + env(safe-area-inset-bottom,0px));height:25%;background:#0d0f14;border:1px solid #262a33;border-radius:14px;overflow:hidden;font-size:11px;color:#c9ced8}
+#bar{padding:10px 12px;color:#6b7280;border-bottom:1px solid #1d2028}
+#bar i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}
+pre{margin:0;padding:8px 12px;line-height:1.7;font:inherit;white-space:pre}
+</style>
+</head>
+<body>
+<canvas id="glow"></canvas><canvas id="main"></canvas>
+<div id="win"><div id="bar"><i style="background:#e0414c"></i><i style="background:#e0a82e"></i><i style="background:#2fc14a"></i> rose.py — main()</div><pre id="code"></pre></div>
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+
+const c = document.getElementById('main'), g = document.getElementById('glow');
+const x = c.getContext('2d'), gx = g.getContext('2d');
+let W, H;
+function resize() {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  W = c.clientWidth; H = c.clientHeight;
+  for (const e of [c, g]) { e.width = W * d; e.height = H * d; e.getContext('2d').setTransform(d, 0, 0, d, 0, 0); }
+}
+addEventListener('resize', resize); resize();
+
+const clamp = v => Math.max(0, Math.min(1, v));
+const ease = v => { v = clamp(v); return v * v * (3 - 2 * v); };
+
+function rose(t) {
+  const bloom = ease((t - .4) / 6), grow = .45 + .55 * ease(t / 3);
+  const yaw = t * .22, T = .88, ct = Math.cos(T), st = Math.sin(T);
+  const S = Math.min(W * .31, H * .31) * grow, N = 28, U = 14, V = 18, quads = [];
+  for (let p = 0; p < N; p++) {
+    const f = p / (N - 1), az = p * 2.39996;
+    const len = .6 + .65 * f, open = .04 + bloom * 1.05 * Math.pow(f, 1.6), half = 1.55 - .6 * f;
+    let r = .03 + .14 * f, h = -.28 * f, prev = null;
+    const prof = [];
+    for (let a = 0; a <= U; a++) {
+      const u = a / U;
+      if (a) {
+        const curl = bloom * f * f * 1.9 * Math.pow(clamp((u - .6) / .4), 2);
+        const th = 1.35 * (1 - ease(u * 1.7)) + open * (.4 + .6 * u) + curl - (1 - f) * .35 * u * u;
+        r += Math.sin(th) * len / U; h += Math.cos(th) * len / U;
+      }
+      prof.push([r, h]);
+    }
+    for (let a = 0; a <= U; a++) {
+      const row = [];
+      for (let b = 0; b <= V; b++) {
+        const v = b / V * 2 - 1;
+        const u = a / U * (1 - .34 * Math.pow(Math.abs(v), 3));
+        const k = Math.min(U - 1, Math.floor(u * U)), m = u * U - k;
+        const rad = prof[k][0] + (prof[k + 1][0] - prof[k][0]) * m;
+        const py = prof[k][1] + (prof[k + 1][1] - prof[k][1]) * m + .025 * Math.sin(v * 8 + p) * u * u;
+        const wide = .45 + .55 * Math.sin(Math.min(1, u * .8) * Math.PI * .75);
+        const ph = az + v * half * wide + yaw, rr = rad * (1 + .07 * v * v);
+        const px = Math.cos(ph) * rr, pz = Math.sin(ph) * rr;
+        row.push([W / 2 + px * S, H * .56 - (py * ct - pz * st - .3) * S, py * st + pz * ct,
+          .04 + .68 * Math.pow(u, 2.4) + .17 * Math.cos(ph + 2.3) * u - .05 * v * v + .1 * f]);
+      }
+      if (prev) for (let b = 0; b < V; b++) {
+        const q = [prev[b], prev[b + 1], row[b + 1], row[b]];
+        quads.push({ q, d: (q[0][2] + q[1][2] + q[2][2] + q[3][2]) / 4, l: clamp((q[0][3] + q[2][3]) / 2), rim: a === U });
+      }
+      prev = row;
+    }
+  }
+  return quads.sort((m, n) => m.d - n.d);
+}
+
+const STOPS = [[30,0,8],[105,3,24],[185,10,42],[238,45,72],[255,150,160]];
+function color(l) {
+  const k = Math.min(3, Math.floor(l * 4)), m = l * 4 - k;
+  return 'rgb(' + STOPS[k].map((c, i) => Math.round(c + (STOPS[k + 1][i] - c) * m)).join(',') + ')';
+}
+
+function arcText(text, cy, R, top) {
+  x.save();
+  x.font = 'italic bold ' + Math.round(R * .33) + 'px Georgia,serif';
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.lineWidth = 6; x.strokeStyle = '#3a0009'; x.fillStyle = '#fff6ee';
+  const dir = top ? 1 : -1, total = x.measureText(text).width;
+  let pos = -total / 2;
+  for (const ch of text) {
+    const w = x.measureText(ch).width, a = (pos + w / 2) / R;
+    x.save();
+    x.translate(W / 2 + Math.sin(a) * R, cy - dir * Math.cos(a) * R);
+    x.rotate(dir * a);
+    x.strokeText(ch, 0, 0); x.fillText(ch, 0, 0);
+    x.restore();
+    pos += w;
+  }
+  x.restore();
+}
+
+const LOOP = 17;
+let start = performance.now();
+addEventListener('pointerdown', () => { start = performance.now(); if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light'); });
+
+const code = `def petal(i, u, v, bloom):
+    phi = i * GOLDEN_ANGLE
+    open = 0.05 + bloom * (i / N) ** 1.5
+    return curve(phi, u, v, open)
+
+def render(screen, t):
+    bloom = ease((t - 0.4) / 6)
+    for i in range(28):
+        for u, v in grid(14, 18):
+            p = petal(i, u, v, bloom)
+            screen.put(p, "Жанна, я люблю тебя")
+
+def main():
+    screen = Screen(title="Жанна 🌹")
+    while screen.open:
+        render(screen, screen.time)`.split('\n');
+const pre = document.getElementById('code');
+let line = -1;
+
+function frame(now) {
+  const t = ((now - start) / 1000) % LOOP;
+  const fade = 1 - clamp((t - 14.5) / 2.5);
+  x.clearRect(0, 0, W, H);
+  x.lineJoin = x.lineCap = 'round';
+  for (const { q, l, rim } of rose(t)) {
+    x.beginPath(); x.moveTo(q[0][0], q[0][1]);
+    for (let i = 1; i < 4; i++) x.lineTo(q[i][0], q[i][1]);
+    x.closePath();
+    x.fillStyle = x.strokeStyle = color(l); x.lineWidth = .8; x.fill(); x.stroke();
+    if (rim) { x.beginPath(); x.moveTo(q[3][0], q[3][1]); x.lineTo(q[2][0], q[2][1]); x.strokeStyle = 'rgba(255,150,165,.75)'; x.lineWidth = 1.1; x.stroke(); }
+  }
+  c.style.opacity = g.style.opacity = fade; g.style.opacity = .4 * fade;
+  gx.clearRect(0, 0, W, H); gx.drawImage(c, 0, 0, W, H);
+  x.globalAlpha = ease((t - 3) / 2);
+  const R = Math.min(W * .31, H * .31) * .84;
+  arcText('Жанна,', H * .605, R * .9, true);
+  arcText('я люблю тебя', H * .545, R, false);
+  x.globalAlpha = 1;
+  const cur = Math.min(code.length - 1, Math.floor(t));
+  if (cur !== line) {
+    line = cur;
+    const from = Math.max(0, cur - 2);
+    pre.textContent = code.slice(from, from + 8).map((s, n) => String(from + n + 1).padStart(2) + '  ' + s).join('\n');
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
